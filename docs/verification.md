@@ -1,57 +1,89 @@
-# Verification report — development preview
+# Verification report — v0.1.0
 
-## Executed here
+Date: 2026-12-01. Statuses below are measured results, not intentions. Anything not executed is marked NOT RUN or NOT COVERED.
 
-- Python 3.13.5, Linux, existing `httpx`, `websockets`, `watchfiles`, `pydantic`, pytest.
-- `pytest -q tests/test_core.py`: **19 passed**. Covers typed locator validation, loopback WebSocket validation, target ambiguity, watch classification/exclusion, redaction and evidence cap, packaged skill file export, environment filtering, real WebSocket CDP reply/event/timeout handling, process-group port ownership, startup error cleanup, and real process/watchfiles integration using the synthetic CDP fixture. The synthetic fixture verifies supervisor, not rendering or Qt behavior.
-- `python -m compileall -q src examples`: passed.
-- `node --check src/pywebview_driver_mcp/backends/snapshot.js`: passed (syntax check only; Node is NOT a package/runtime dependency).
-- `PYTHONPATH=src python -m pywebview_driver_mcp skills list`: lists both packaged skills.
+## Environments
 
-## Blockers
+| Where | Details |
+|---|---|
+| Workstation | Linux 6.12 (Debian 13), KDE Plasma on native Wayland, Python 3.13.5, uv 0.13.10 |
+| Target stack | pywebview 6.2.1, PySide6 6.12.0 (Qt 6.12.0, Chromium 140.0.7339.225) |
+| Server stack | mcp 2.3.0, websockets 16.1.1, watchfiles 1.3.0 (see `uv.lock`) |
+| GitHub Actions | ubuntu-latest; core job on Python 3.11, 3.12, 3.13, 3.14; GUI job on Python 3.12 under Xvfb with `QT_QPA_PLATFORM=xcb` |
 
-This environment cannot resolve `pypi.org` (DNS failure on package install). MCP SDK v2, Hatchling, PySide6 and PyWebView are not installed. No real Qt GUI or MCP wire tests could run. `uv lock --offline` also fails because registry dependencies are not cached; no lockfile has been fabricated. Run `uv lock` and commit `uv.lock` in the repository with normal package access. No built wheel or clean uvx install was verified. The GitHub repository is not created/published by this archive. SDK v2 and Skills registration follow published docs but are unexecuted here. This is not a certified v0.1 release.
+## What was run
+
+| Check | Result |
+|---|---|
+| `uv run pytest -m 'not gui'` (unit, synthetic CDP fixture, real MCP v2 stdio discovery) | 20 passed (workstation and CI, Python 3.11–3.14) |
+| `uv run pytest -m gui` (real Qt windows, real Python bridge, through MCP stdio) | 3 passed on KDE Wayland; 3 passed in CI under Xvfb |
+| `scripts/legacy_client.py` with `mcp>=1,<2` (SDK v1 client) | passed (workstation and CI): lists 21 tools, calls `get_guide` |
+| `uv build`, then `uvx --from dist/*.whl` outside the repository: `--version`, `doctor`, `skills list`, `skills export` (second export refused) | passed |
+| Full agent scenario through `uvx --from git+https://github.com/bigbatmanorg/pywebview-driver-mcp@<ref>` | 31 of 31 checks passed (see below) |
+
+### Published-package scenario
+
+The MCP client started the server with `uvx` from the public GitHub repository, from working directory `/`. The application was a copy of `examples/vanilla` in a separate uv project with its own `pywebview[pyside6]` environment, launched with `["uv","run","python","main.py"]`. Checks, all through MCP tool calls only:
+
+- Discovery: 21 tools, server instructions, 13 guide and skill resources, 2 prompts, `get_guide` served from the installed package.
+- Launch, accessibility-based snapshot, fill with Unicode, checkbox, select, click by ref, Enter by keyboard.
+- Python bridge side effect verified independently by reading the counter file in the isolated profile directory.
+- Disabled, ambiguous and modal-covered targets rejected with `DISABLED`, `AMBIGUOUS_LOCATOR`, `OCCLUDED`.
+- Console error, uncaught exception, HTTP 404 and application stdout retrieved from diagnostics.
+- Screenshot returned as MCP image content; the image was inspected and matched the expected UI.
+- Editing `index.html` and `style.css` on disk triggered one page reload (same PID); the old ref returned `STALE_REF`.
+- Editing `main.py` triggered one restart: same session, new PID and generation, new backend behaviour, persisted counter intact.
+- `stop` left no application processes.
+
+## Defects found and fixed during verification
+
+| Defect | Fix | Regression test |
+|---|---|---|
+| Server could not start: it imported a Skills adapter that mcp 2.3.0 does not contain | Skills are served as `skill://` resources and through `get_guide`; no extension methods are invented | `tests/test_protocol.py` |
+| Protocol test used client APIs that do not exist | Rewritten against the real client | `tests/test_protocol.py` |
+| `press` with a locator clicked the element first: buttons fired twice and the caret moved into the middle of text | Focus without clicking; actionability is still checked | `test_input_recovery_and_cleanup` |
+| `interact type` with a locator clicked the element and could place the caret mid-text | Same focus path | `test_input_recovery_and_cleanup` |
+| Blank stderr lines were recorded; HTTP and watcher logs were written to the server's stderr | Filtered and silenced | `test_input_recovery_and_cleanup` (blank lines) |
+| Development and testing guides were duplicate copies of the skill files | `get_guide` reads the skill files | `test_guides` |
+| CI GUI job lacked Qt's X11 libraries | Package list completed | CI run |
 
 ## Acceptance accounting
 
-| ID | Status | Evidence / remaining validation |
+| ID | Status | Evidence |
 |---|---|---|
-| A01 | NOT RUN | Build/wheel/stdio test requires SDK and registry |
-| A02 | NOT RUN | Real v2 skills/stdio test and separate v1 client script included |
-| A03 | NOT RUN | Real Qt launch, screenshot, external target environment |
-| A04 | NOT RUN | Real Qt input/Unicode/select/bridge assertions |
-| A05 | PARTIAL | Validation and identity logic implemented; real Qt actionability and stale refs in GUI test |
-| A06 | PARTIAL | Target ambiguity unit test; real multiwindow test included |
-| A07 | PARTIAL | Bounded redaction and WS events tested; real console/network test pending |
-| A08 | PARTIAL | Real watcher + synthetic CDP page refresh with same PID passed; Qt reload pending |
-| A09 | PARTIAL | Managed process restart with same session passed on synthetic CDP; actual Qt bridge/persistence pending |
-| A10 | PARTIAL | Real watch pause/resume and mixed changes coalescing passed; real GUI busy/load stress pending |
-| A11 | PARTIAL | Startup exit and CDP timeout tested; Qt crash scenarios pending |
-| A12 | PARTIAL | Loopback WS policy, attach/detach/restart denial against synthetic CDP passed; real Qt attach pending |
-| A13 | PARTIAL | Real independent managed processes and cleanup tested; stdio EOF/cancellation integration pending |
-| A14 | IMPLEMENTED | Explicit web-only native limit documentation; native automation intentionally outside scope |
-| A15 | PARTIAL | Skills export/list tested from source; wheel installation pending |
-| A16 | NOT RUN | Full real Qt MCP development scenario in tests/test_gui.py |
-| A17 | PARTIAL | Reload default off and XDG environment/profile separation exercised; real app-specific profile validation pending |
-| A18 | PARTIAL | Multiple negative cases tested; exhaustive adversarial/race tests pending |
+| A01 | PASS | Build, wheel install outside repo, stdio discovery of tools, resources and prompts |
+| A02 | PARTIAL | SDK v1 and v2 clients list and call tools; `get_guide` works tool-only. Skills extension methods (`skills/list`, `skills/get`) NOT COVERED: the tested SDK has no adapter. Skill files are readable as `skill://` resources |
+| A03 | PASS | Published-package scenario: external project environment, target found, bridge readiness, isolated profile, screenshot |
+| A04 | PASS | Roles, names and states in snapshot; click, Unicode fill, key chords, select, checkbox, hover, scroll; bridge side effect read from disk |
+| A05 | PASS | Duplicate, missing, disabled and covered elements fail without clicking; stale ref rejected after reload and restart |
+| A06 | PARTIAL | Explicit selection among two real windows; ambiguity covered by unit test only, not with real windows |
+| A07 | PARTIAL | Console, exception, network 404, stdout, stderr and exit status retrieved; cursor and bounds covered by unit tests. A failed connection (as opposed to an HTTP error status) was not exercised on real Qt |
+| A08 | PASS | Frontend edit: one reload, same PID and profile, updated UI, bridge still working |
+| A09 | PASS | Backend edit: one restart, same session, new PID and generation, new behaviour, persisted data, old refs fail |
+| A10 | PARTIAL | Mixed edits restart once, pause/resume, exclusions: verified on the synthetic CDP fixture and unit tests, not on real Qt. Edits during an in-progress reload and reload-loop limiting NOT RUN |
+| A11 | PARTIAL | Startup failure, kill -9 crash on real Qt, CDP timeout (unit): structured errors, diagnostics retained, explicit restart recovers. Target loss without process exit NOT RUN |
+| A12 | PARTIAL | Attach to a real Qt endpoint, snapshot, restart refused, detach leaves the app running; non-loopback and mismatched WebSocket endpoints rejected in unit tests. Clicking through an attached session NOT RUN |
+| A13 | PARTIAL | Independent sessions on the synthetic fixture; stdio EOF cleans up a real Qt process. Request cancellation NOT RUN |
+| A14 | PASS (documentation) | Native dialogs, devices and desktop are documented and reported as not covered; no automation is attempted |
+| A15 | PASS | Guides and skills served from the wheel and from the Git install; export refuses to overwrite; no Node.js involved |
+| A16 | PASS | Published-package scenario above |
+| A17 | PARTIAL | Reload off by default; temporary profile reported as `best_effort` and used by the fixture. `app_specific` profile mode not exercised with a real application |
+| A18 | PARTIAL | Redaction, guide path traversal, malformed argv and locator, timeout, evidence cap, process cleanup, watch-root boundary: unit tests. Port allocation race NOT RUN |
 
-## Known limitations and decisions
+## Not covered
 
-- Linux Qt only. KDE Wayland compatibility has not been measured. Native system dialogs, full desktop/window screenshots, audio devices and other renderers were deferred in the agreed specification.
-- CSS refresh uses Page.reload, not state-preserving HMR. Select uses explicit DOM-assisted input/change events. AX tree is preferred where DOM mapping works; top-level DOM fallback is approximate. Shadow/iframe content not traversed. Qt CDP capability differences may require fixes.
-- Evidence directory and temporary profiles are retained intentionally; screenshot cap and diagnostic ring are bounded, but application-owned profile storage is not quota-limited. Logs are best-effort redacted. The server is not a security sandbox.
-- No real BatCode integration run; no published Qt/Python compatibility matrix can be claimed before execution. Some acceptance cases require additional targeted tests beyond current suite.
+- Skills extension protocol methods; BatCode integration; any renderer other than Qt WebEngine; Windows and macOS.
+- Native dialogs, window decorations, full-desktop screenshots, audio and video devices.
+- Iframes and shadow DOM are not traversed.
+- X11 was exercised only under Xvfb in CI, not on a physical X11 desktop.
 
-## Reproduction on a normal Linux workstation
+## Reproduce
 
 ```sh
-uv lock
 uv sync --group gui
 uv run pytest -m 'not gui'
-xvfb-run -a env QT_QPA_PLATFORM=xcb uv run pytest -m gui
+uv run pytest -m gui            # or: xvfb-run -a env QT_QPA_PLATFORM=xcb uv run pytest -m gui
 uv run --isolated --no-project --with 'mcp>=1,<2' python scripts/legacy_client.py "$PWD/.venv/bin/python"
 uv build
 uvx --from "$(ls dist/*.whl)" pywebview-driver-mcp skills list
 ```
-
-Run GUI tests as non-root with installed Qt system libraries. Then test real KDE Wayland and BatCode in a disposable `--home` profile. The GitHub CI is provided to execute core/GUI tests and build when dependencies are available. Do not mark missing acceptance checks passed on the strength of the synthetic fixture.

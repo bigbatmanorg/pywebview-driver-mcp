@@ -4,6 +4,16 @@ from pathlib import Path
 import pytest
 pytestmark=pytest.mark.gui
 
+async def launch_or_explain(c, args):
+    """Launch through MCP; on failure, fail with the application's own stderr instead of a bare error."""
+    r = await c.call_tool('launch', args)
+    if r.is_error:
+        sid = r.structured_content.get('session_id')
+        logs = (await c.call_tool('diagnostics', {'session_id': sid, 'limit': 200})).structured_content if sid else None
+        events = [f"{e['stream']}: {e['message']}" for e in (logs or {}).get('result', {}).get('events', [])]
+        raise AssertionError('launch failed: %s\n%s' % (r.structured_content['error'], '\n'.join(events)))
+    return r
+
 @pytest.mark.asyncio
 async def test_live_development(tmp_path):
     from mcp import Client, StdioServerParameters
@@ -16,7 +26,7 @@ async def test_live_development(tmp_path):
             return d
         async def error(name,code,**args):
             r=await c.call_tool(name,args);assert r.is_error and r.structured_content['error']['code']==code,r
-        a=await call('launch',argv=[sys.executable,str(app/'main.py')],cwd=str(app),target={'title':'Driver Fixture'},reload_config={'mode':'auto','watch_roots':['.']},timeout=30)
+        a=(await launch_or_explain(c,dict(argv=[sys.executable,str(app/'main.py')],cwd=str(app),target={'title':'Driver Fixture'},reload_config={'mode':'auto','watch_roots':['.']},timeout=30))).structured_content
         sid=a['session_id'];pid=a['result']['pid'];profile=Path(a['result']['profile']);gen=a['process_generation']
         async def use(name,**args):return await call(name,session_id=sid,**args)
         async def click(css):return await use('click',locator={'css':css})
@@ -47,7 +57,9 @@ async def test_real_multiwindow_and_external_attach(tmp_path):
     import webview
     app=Path(__file__).resolve().parents[1]/'examples/multiwindow';m=Manager(root=tmp_path/'sessions')
     try:
-        a=await m.create(True,[sys.executable,str(app/'main.py')],str(app),{},'temporary',Target(title='First fixture'),Ready(bridge=False),ReloadConfig(),None,30)
+        try:a=await m.create(True,[sys.executable,str(app/'main.py')],str(app),{},'temporary',Target(title='First fixture'),Ready(bridge=False),ReloadConfig(),None,30)
+        except DriverError as e:
+            raise AssertionError('launch failed: %s\n%s'%(e,'\n'.join(x['message'] for s in m.sessions.values() for x in s.evidence.read(limit=200)['events']))) from e
         from pywebview_driver_mcp.backends.cdp_transport import discover
         ts=await discover(a.port);assert {t['title'] for t in ts}>={'First fixture','Second fixture'}
         b=await m.create(False,[],str(app),{},'none',Target(title='Second fixture'),Ready(bridge=False),ReloadConfig(),a.port,20)
@@ -67,8 +79,7 @@ async def test_input_recovery_and_cleanup(tmp_path):
     shutil.copytree(root / 'examples/vanilla', app)
     launch_args = dict(argv=[sys.executable, str(app / 'main.py')], cwd=str(app), target={'title': 'Driver Fixture'}, timeout=30)
     async with Client(StdioServerParameters(command=sys.executable, args=['-m', 'pywebview_driver_mcp'], env=dict(os.environ))) as c:
-        started = await c.call_tool('launch', launch_args)
-        assert not started.is_error, started
+        started = await launch_or_explain(c, launch_args)
         sid = started.structured_content['session_id']
         counter = Path(started.structured_content['result']['profile']) / 'data/driver-example-counter.json'
 

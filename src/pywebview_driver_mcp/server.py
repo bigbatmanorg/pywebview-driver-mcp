@@ -23,7 +23,7 @@ def doctor_info():
 
 def make_server(allow_js=False):
     import logging
-    for noisy in ('httpx','httpcore','websockets'):logging.getLogger(noisy).setLevel(logging.WARNING)
+    for noisy in ('httpx','httpcore','websockets','watchfiles'):logging.getLogger(noisy).setLevel(logging.WARNING)
     manager=Manager(allow_js)
     # Skills are served as read-only skill:// resources. The tested SDK (mcp 2.3.0) ships no
     # official Skills adapter, so no skills/list or skills/get methods are invented here.

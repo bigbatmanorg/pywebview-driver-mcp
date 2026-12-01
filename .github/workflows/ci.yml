@@ -1,0 +1,29 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11','3.12','3.13','3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --python ${{ matrix.python }}
+      - run: uv run pytest -m 'not gui'
+      - run: uv build
+      - run: uvx --from "$(ls dist/*.whl)" pywebview-driver-mcp skills list
+      - run: uv run --isolated --no-project --with 'mcp>=1,<2' python scripts/legacy_client.py "$PWD/.venv/bin/python"
+  gui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libasound2t64 libgbm1 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0
+      - run: uv sync --python 3.12 --group gui
+      - run: xvfb-run -a env QT_QPA_PLATFORM=xcb uv run pytest -m gui --junitxml=gui-results.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gui-results
+          path: gui-results.xml

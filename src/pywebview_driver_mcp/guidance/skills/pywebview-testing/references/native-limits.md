@@ -1,0 +1,2 @@
+# Coverage boundaries
+CDP automates web content, not system dialogs, OS window frame, full desktop, microphone, portal dialogs, nested frames or closed shadow roots. Native QWidget tests can use pytest-qt/QTest in target process. File selection and audio fixtures are not real native coverage. DOM-assisted select reports its method. Report NOT COVERED for unsupported actions, not PASS. Linux Qt only; GTK, WebView2, WKWebView not validated. Temporary XDG profile is best-effort; application-specific profile arguments are preferable. No security sandbox.

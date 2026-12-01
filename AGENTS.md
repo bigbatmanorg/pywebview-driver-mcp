@@ -1,0 +1,1 @@
+Read docs/specification.md and docs/verification.md. Preserve test isolation and actual UI evidence. Never convert failed/not-run checks into PASS. Keep MCP SDK transport separate from core. Add deterministic tests for defects. Do not use JS bridge shortcuts to pass real UI acceptance. Run real Qt and both MCP client versions before release.

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "pywebview": {
+      "command": "uvx",
+      "args": ["--from", "/absolute/path/to/pywebview-driver-mcp", "pywebview-driver-mcp"]
+    }
+  }
+}

@@ -1,0 +1,2 @@
+# Third-party notices
+Design inspired by BatCode Desktop e2e/desk.py (https://github.com/bigbatmanorg/batcode-desktop). Independent implementation; no BatCode runtime dependency. Runtime packages retain their upstream licenses: MCP Python SDK, websockets, httpx, watchfiles, Pydantic. Qt and PyWebView supplied by target; see their upstream licenses. CDP protocol reference: https://chromedevtools.github.io/devtools-protocol/.

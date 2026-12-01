@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+[project]
+name = "pywebview-driver-mcp"
+version = "0.1.0"
+description = "Local Qt WebEngine automation and live reload for coding agents"
+readme = "README.md"
+requires-python = ">=3.11,<3.15"
+license = "MIT"
+dependencies = ["mcp>=2.3,<3", "websockets>=15,<17", "httpx>=0.28,<1", "watchfiles>=1,<2", "pydantic>=2.10,<3"]
+[project.urls]
+Repository = "https://github.com/bigbatmanorg/pywebview-driver-mcp"
+[project.scripts]
+pywebview-driver-mcp = "pywebview_driver_mcp.__main__:main"
+[dependency-groups]
+dev = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2"]
+gui = ["pywebview[pyside6]>=5.4,<7"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/pywebview_driver_mcp"]
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["gui: real Qt WebEngine display test", "protocol: real MCP stdio test"]

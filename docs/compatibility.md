@@ -1,0 +1,2 @@
+# Compatibility
+Intended: Linux with PyWebView Qt/PySide6, Python 3.11–3.14. Target dependencies independent of server. Qt CDP commands probed, DOM fallback if accessibility unsupported. Xvfb CI intended. Native Wayland, real Qt, SDK v1/v2 wire and Skills extension tests require installed dependencies and have not yet been executed in the packaging environment. No Windows/macOS/GTK/native dialogs support. Do not infer platform certification from implementation.
